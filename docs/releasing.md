@@ -42,6 +42,30 @@ After the candidate has passed review and the requested checks:
    immutable `<version>@sha256:<digest>` reference to the Release and hand it to
    the deployment owner. Image publication does not establish CVM acceptance.
 
+## Build the candidate in CI
+
+`.github/workflows/publish-image.yml` builds the candidate on a GitHub-hosted
+runner so that its build provenance can be attested. It keeps the rule above:
+the image that is qualified is the image that is published.
+
+1. Run the workflow on the reviewed commit with no inputs. It runs the source
+   tests, builds once, pushes `candidate-<commit12>` and attests that digest.
+2. Qualify that exact digest as described under "Qualify one candidate", then
+   publish the source tag and Release.
+3. Run the workflow again with the release tag and the qualified digest. It
+   checks that the digest was attested from the tag's commit and gives the same
+   digest the version tag. It does not rebuild.
+
+Anyone can then check where a published digest came from:
+
+```sh
+gh attestation verify oci://ghcr.io/phala-network/cvm-log-collector@sha256:<digest> \
+  -R Phala-Network/cvm-log-collector --deny-self-hosted-runners
+```
+
+An image built on another machine carries no attestation. Publish one that way
+only when the workflow cannot be used, and say so in the Release.
+
 ## Minimal release receipt
 
 Keep one short release receipt containing:
