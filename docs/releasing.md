@@ -34,13 +34,35 @@ After the candidate has passed review and the requested checks:
    and limits. A draft Release does not satisfy this step.
 3. Read back the remote tag target and published Release. Record both URLs and
    confirm that their source identity matches the qualified candidate.
-4. Tag and push the already tested final image to
-   `ghcr.io/phala-network/cvm-log-collector:<version>` using the same version
-   as the source tag, for example `v0.1.0`. Reuse the qualified image;
-   rebuild only when its inputs or runtime bytes change.
+4. Run `.github/workflows/publish-image.yml` on the tag (see below). It builds
+   and pushes `ghcr.io/phala-network/cvm-log-collector:<version>` and attests
+   the digest. Do not push an image built on another machine.
 5. Read back the registry digest and verify the intended pull path. Add the
    immutable `<version>@sha256:<digest>` reference to the Release and hand it to
    the deployment owner. Image publication does not establish CVM acceptance.
+
+## Build and publish the image in CI
+
+`.github/workflows/publish-image.yml` is the only way an image version is
+published. After the tag and its GitHub Release are published, run it on the tag:
+
+```sh
+gh workflow run publish-image.yml --ref vX.Y.Z
+```
+
+It runs the source tests, builds once on a GitHub-hosted runner, pushes
+`ghcr.io/phala-network/cvm-log-collector:vX.Y.Z` and attests that digest's build
+provenance. A run on any other ref stops before building, and an existing
+version is never replaced. Anyone can then check where a digest came from:
+
+```sh
+gh attestation verify oci://ghcr.io/phala-network/cvm-log-collector@sha256:<digest> \
+  -R Phala-Network/cvm-log-collector --deny-self-hosted-runners
+```
+
+The checks under "Qualify one candidate" that need the target environment run
+against the published digest. If one fails, fix the source and release a new
+version; do not deploy the failed one.
 
 ## Minimal release receipt
 

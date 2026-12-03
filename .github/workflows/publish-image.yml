@@ -1,0 +1,82 @@
+# Builds, publishes and attests the image of one release. Run it on the release tag, after publishing that tag's
+# GitHub Release:
+#
+#   gh workflow run publish-image.yml --ref vX.Y.Z
+#
+# It builds once on a GitHub-hosted runner, checks the result, pushes ghcr.io/phala-network/cvm-log-collector:vX.Y.Z and
+# attests that digest's build provenance. A run on any other ref stops before building. The attestation is
+# stored with the repository, not in the registry.
+name: Publish image
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/phala-network/cvm-log-collector
+  VERSION: ${{ github.ref_name }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing of the build provenance
+      attestations: write # store the provenance attestation
+    steps:
+      - name: Require a release tag with a published Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF_TYPE" != "tag" || ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Run this on a vMAJOR.MINOR.PATCH tag: gh workflow run publish-image.yml --ref <tag>"; exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$VERSION" |
+            jq -e '.draft == false and .published_at != null' >/dev/null ||
+            { echo "::error::Publish the GitHub Release for $VERSION first"; exit 1; }
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Source tests
+        run: python3 -m unittest -v test_collector
+
+      - name: Build once
+        run: |
+          set -euo pipefail
+          docker build --pull --platform linux/amd64 -t "$IMAGE:$VERSION" .
+          docker image inspect "$IMAGE:$VERSION" --format '{{.Id}}'
+
+      - name: Publish
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:$VERSION exists. A published version is never replaced."; exit 1
+          fi
+          docker push "$IMAGE:$VERSION"
+          digest=$(docker image inspect "$IMAGE:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' |
+            sed -n "s|^$IMAGE@||p" | head -n 1)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No registry digest for $IMAGE:$VERSION"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published \`$IMAGE:$VERSION@$digest\` from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the published image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: false
