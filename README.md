@@ -5,13 +5,13 @@ records from the journal and kernel records from `/dev/kmsg`, applies
 credential-only redaction, and forwards Loki JSON to a local Grafana Alloy
 receiver. Alloy owns remote authentication and delivery.
 
-[v0.1.0](https://github.com/Phala-Network/cvm-log-collector/releases/tag/v0.1.0)
-is available. Its tested build source is commit
-`13cd1064897ffb9160297f587d3dd97b45f74799`; later documentation commits on
-`main` describe that same release. The published image is:
+[v0.1.1](https://github.com/Phala-Network/cvm-log-collector/releases/tag/v0.1.1)
+was built from `bfd8fae8ab830d3b0f2b40559e7693ed11dd3994`. The tag's
+[publish workflow](https://github.com/Phala-Network/cvm-log-collector/actions/runs/47505238778)
+attested the published image digest.
 
 ```text
-ghcr.io/phala-network/cvm-log-collector:v0.1.0@sha256:6f29b15de629b1517b72f843aed20029d49d5b2d4bf43ecf2461f24341ddef82
+ghcr.io/phala-network/cvm-log-collector:v0.1.1@sha256:c8f4dd2db4c71bbebbd31f5add0034ad1d5533838bb1e97569b431b722d3dcf0
 ```
 
 ## Quick start
@@ -20,13 +20,13 @@ Docker on Linux can check the packaged executable without host-log access or
 credentials:
 
 ```sh
-IMAGE=ghcr.io/phala-network/cvm-log-collector:v0.1.0@sha256:6f29b15de629b1517b72f843aed20029d49d5b2d4bf43ecf2461f24341ddef82
+IMAGE=ghcr.io/phala-network/cvm-log-collector:v0.1.1@sha256:c8f4dd2db4c71bbebbd31f5add0034ad1d5533838bb1e97569b431b722d3dcf0
 docker run --rm --network=none --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges \
   --tmpfs /var/lib/cvm-log-collector:rw,mode=0700 "$IMAGE" --status
 ```
 
-Success prints JSON with `version` equal to `0.1.0` and an empty local queue.
+Success prints JSON with `version` equal to `0.1.1` and an empty local queue.
 This checks packaging; live collection also needs the runtime contract below.
 
 ## Runtime contract
