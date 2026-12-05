@@ -1,7 +1,7 @@
 # Configuration and delivery limits
 
-This documents `v0.1.0`. Its release notes identify the exact tested source
-commit and immutable image. Target CVM acceptance remains a deployment step.
+The [v0.1.1 release](https://github.com/Phala-Network/cvm-log-collector/releases/tag/v0.1.1)
+identifies the tested source commit and immutable image for this configuration.
 
 ## Configuration
 
