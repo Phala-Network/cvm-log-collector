@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from credentials_only import POLICY_VERSION, sanitize_for_test
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 CHUNK_BYTES = 240 * 1024
 MAX_ENTRY_BYTES = 32 * 1024 * 1024
 MAX_PENDING_BYTES = 64 * 1024 * 1024
