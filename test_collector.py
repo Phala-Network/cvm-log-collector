@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from collector import BoundaryError, Processor, Store, redact_pem, split_utf8, timestamp_ns
+from collector import BoundaryError, Processor, Store, identity_labels, redact_pem, split_utf8, timestamp_ns
 from credentials_only import sanitize_for_test
 
 
@@ -148,6 +148,31 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(self.packets()[0]['streams'][0]['values'][0][0], '1123456000')
         self.assertEqual(self.packets()[0]['streams'][0]['stream']['stream'], 'kernel')
         self.assertFalse(self.store.get('kernel_checkpoint')['pem'])
+
+
+
+class IdentityTest(unittest.TestCase):
+    APP = '75bf882a03c81fcba9159bd67520615719f9aede'
+    UUID = '11111111-2222-4333-8444-555555555555'
+
+    def test_existing_cvm_uuid_configuration_is_unchanged(self):
+        self.assertEqual(identity_labels({'CVM_UUID': self.UUID, 'CVM_REGION': 'use1'}),
+                         {'job': 'cvm-runtime', 'cvm_uuid': self.UUID, 'region': 'use1'})
+
+    def test_app_id_alone_or_with_cvm_uuid(self):
+        self.assertEqual(identity_labels({'APP_ID': self.APP, 'CVM_REGION': 'use1'}),
+                         {'job': 'cvm-runtime', 'app_id': self.APP, 'region': 'use1'})
+        self.assertEqual(identity_labels({'APP_ID': self.APP, 'CVM_UUID': self.UUID, 'CVM_REGION': 'use1'}),
+                         {'job': 'cvm-runtime', 'app_id': self.APP, 'cvm_uuid': self.UUID, 'region': 'use1'})
+
+    def test_refuses_missing_or_malformed_identity(self):
+        for environ, reason in (({'CVM_REGION': 'use1'}, 'app_id_or_cvm_uuid_required'),
+                                ({'APP_ID': self.APP}, 'cvm_region_required'),
+                                ({'APP_ID': '0x' + self.APP, 'CVM_REGION': 'use1'}, 'app_id_must_be_40_lowercase_hex'),
+                                ({'APP_ID': self.APP.upper(), 'CVM_REGION': 'use1'}, 'app_id_must_be_40_lowercase_hex'),
+                                ({'APP_ID': self.APP[:39], 'CVM_REGION': 'use1'}, 'app_id_must_be_40_lowercase_hex')):
+            with self.subTest(environ), self.assertRaisesRegex(BoundaryError, reason):
+                identity_labels(environ)
 
 
 if __name__ == '__main__':
