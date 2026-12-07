@@ -454,6 +454,30 @@ def status(store, processor=None):
             'counters': copy.deepcopy(processor.counters) if processor else {}}
 
 
+APP_ID = re.compile(r'[0-9a-f]{40}')
+
+
+def identity_labels(environ) -> dict[str, str]:
+    """The labels every stream carries. APP_ID (the dstack app ID: 40 lowercase hex characters, no 0x) gives
+    `app_id`; CVM_UUID gives `cvm_uuid`. At least one is required, and both may be set. An app ID is known before
+    the CVM exists, so it can be fixed in a compose file that must be approved before the CVM is created; it is
+    shared by every CVM that runs the app."""
+    app_id, cvm_uuid, region = (environ.get(name, '') for name in ('APP_ID', 'CVM_UUID', 'CVM_REGION'))
+    if not region:
+        raise BoundaryError('cvm_region_required')
+    if not app_id and not cvm_uuid:
+        raise BoundaryError('app_id_or_cvm_uuid_required')
+    if app_id and not APP_ID.fullmatch(app_id):
+        raise BoundaryError('app_id_must_be_40_lowercase_hex')
+    labels = {'job': 'cvm-runtime'}
+    if app_id:
+        labels['app_id'] = app_id
+    if cvm_uuid:
+        labels['cvm_uuid'] = cvm_uuid
+    labels['region'] = region
+    return labels
+
+
 def main():
     state_dir = Path(os.environ.get('STATE_DIR', '/var/lib/cvm-log-collector'))
     store = Store(state_dir / 'state.sqlite3', int(os.environ.get('QUEUE_MAX_BYTES', str(64*1024*1024))))
@@ -475,7 +499,7 @@ def main():
             store.set('delivery_circuit', False)
         print('{"delivery_circuit_cleared":true}')
         return
-    labels = {'job': 'cvm-runtime', 'cvm_uuid': os.environ['CVM_UUID'], 'region': os.environ['CVM_REGION']}
+    labels = identity_labels(os.environ)
     spool = os.environ.get('RAW_SPOOL_DIR', '/run/collector')
     Path(spool).mkdir(parents=True, exist_ok=True, mode=0o700)
     stop = threading.Event()

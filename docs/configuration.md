@@ -9,7 +9,8 @@ The packaged executable reads these environment variables:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CVM_UUID` | Required | Stable CVM identity for the `cvm_uuid` label. |
+| `APP_ID` | One of `APP_ID` or `CVM_UUID` | dstack app ID for the `app_id` label: 40 lowercase hex characters, no `0x`. |
+| `CVM_UUID` | One of `APP_ID` or `CVM_UUID` | Stable CVM identity for the `cvm_uuid` label. |
 | `CVM_REGION` | Required | Region for the `region` label. |
 | `STATE_DIR` | `/var/lib/cvm-log-collector` | Dedicated writable state directory. |
 | `QUEUE_MAX_BYTES` | `67108864` | Maximum total serialized packet bytes queued locally. |
@@ -17,6 +18,12 @@ The packaged executable reads these environment variables:
 | `ALLOY_PUSH_URL` | `http://127.0.0.1:15140/loki/api/v1/push` | Local Alloy JSON push endpoint. |
 | `ALLOY_METRICS_URL` | `http://127.0.0.1:12345/metrics` | Local Alloy drop counter used to detect permanent delivery failures. |
 | `INPUT_MODE` | `live` | Production reads both the journal and kernel; other modes are for fixtures. |
+
+Set either identity variable, or both. An app ID exists before the CVM is
+created, so a compose file that must be approved before its CVM exists (a CVM
+on an on-chain KMS, whose compose hash an app contract allows) can contain it;
+a CVM UUID cannot be in such a file. Every replica of an app shares its app ID,
+so `app_id` alone does not tell replicas apart.
 
 The Alloy URLs must use plain HTTP on `127.0.0.1`, with exactly the documented
 paths and no embedded credentials, query, or fragment. Keep Alloy in the shared
@@ -61,7 +68,8 @@ is converted using the current wall-clock offset; clock adjustments can affect
 the resulting historical wall time. Kernel continuation records are kept
 separate because unrelated records can interleave.
 
-Each Loki stream has `job=cvm-runtime`, `cvm_uuid`, `region`, `service`,
+Each Loki stream has `job=cvm-runtime`, `app_id` and/or `cvm_uuid` (as
+configured), `region`, `service`,
 `source=docker|kernel`, and `stream=stdout|stderr|kernel` labels. Supported large
 entries use `fragment_id`, `fragment_index`, `fragment_count`, and
 `original_timestamp` structured metadata. Fragment indexes start at zero and
